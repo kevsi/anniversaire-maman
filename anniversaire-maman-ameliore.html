@@ -297,9 +297,7 @@
       .poem-crawl { width: 82vw; font-size: clamp(16px, 4.1vw, 21px); line-height: 1.65; }
       .crawl-title { margin-bottom: 42px; }
       .crawl-kicker { margin-bottom: 30px; }
-      .birthday-art { opacity: .22; }
-      .birthday-art.balloons { left: -2%; bottom: 5%; width: 108px; }
-      .birthday-art.cake-art { right: -2%; top: 5%; width: 112px; }
+      .birthday-art { display: none; }
       .crawl-hint { font-size: .62rem; }
     }
     /* Dernière scène */
@@ -367,7 +365,7 @@
       .cake-content { height: 62dvh; }
       .final-title { font-size: clamp(2.35rem, 11vw, 4rem); }
       .final-subtitle { font-size: .72rem; }
-      .final-envelope { width: 88vw; height: min(40dvh, 330px); }
+      .final-envelope { width: 88vw; height: min(42dvh, 340px); }
       .return-paper { inset: 7% 6%; padding: 16px 18px; }
       .final-note-kicker { font-size: .62rem; }
       .return-paper h2 { font-size: clamp(2rem, 9vw, 3.2rem); }
@@ -664,8 +662,8 @@
     /* Interactions supplémentaires : cœur à câliner, P.S. et bouton pour passer le générique */
     .skip-poem {
       position: absolute; z-index: 6;
-      right: max(18px, env(safe-area-inset-right));
-      bottom: max(18px, env(safe-area-inset-bottom));
+      top: max(18px, env(safe-area-inset-top));
+      left: max(18px, env(safe-area-inset-left));
       min-height: 40px; padding: 9px 16px;
       border: 1px solid rgba(255, 225, 170, .36); border-radius: 999px;
       color: #fff0cf; background: rgba(24, 20, 42, .58);
@@ -707,6 +705,7 @@
 
     /* Téléphones en paysage : les scènes doivent tenir dans la hauteur réduite. */
     @media (orientation: landscape) and (max-height: 560px) {
+      .birthday-art { display: none; }
       .cake-content { height: min(72vh, 420px); }
       .cake-title { top: 0; font-size: clamp(1.45rem, 4vw, 2.2rem); }
       .blow-button { min-height: 40px; padding: 8px 20px; font-size: .72rem; bottom: -44px; }
@@ -726,7 +725,7 @@
 
     /* Très petits écrans : la note finale reste entièrement dans le papier. */
     @media (max-width: 360px) {
-      .final-envelope { height: min(42dvh, 340px); }
+      .final-envelope { height: min(44dvh, 340px); }
       .return-paper { padding: 12px 14px; }
       .final-note-kicker { margin-bottom: 5px; font-size: .56rem; letter-spacing: .12em; }
       .return-paper h2 { font-size: clamp(1.7rem, 8.4vw, 2.4rem); }
@@ -1301,7 +1300,7 @@
           });
       }
 
-      function finishPoemCrawl() {
+      function finishPoemCrawl(immediate = false) {
         if (poemFinished) return;
         poemFinished = true;
         gsap.set('#skipPoem', { autoAlpha: 0, visibility: 'hidden' });
@@ -1312,8 +1311,14 @@
           poemAnimation = null;
         }
         poemAnimationFrame = 0;
-        confetti({ particleCount: 100, spread: 120, startVelocity: 25, gravity: 0.55, origin: { x: 0.5, y: 0.55 } });
-        enterFinalScene();
+        confetti({ particleCount: immediate ? 100 : 55, spread: 120, startVelocity: 25, gravity: 0.55, origin: { x: 0.5, y: 0.55 } });
+        if (immediate) {
+          enterFinalScene();
+        } else {
+          // Le générique s'arrête sur ses dernières lignes : on leur laisse
+          // le temps d'être lues avant d'ouvrir la scène finale.
+          gsap.delayedCall(pause(2.6), enterFinalScene);
+        }
       }
 
       function startPoemCrawl() {
@@ -1332,7 +1337,9 @@
           const sceneHeight = poemScene.clientHeight || window.innerHeight;
           const crawlHeight = Math.ceil(Math.max(crawl.scrollHeight, crawl.offsetHeight, crawl.getBoundingClientRect().height));
           const startY = Math.round(sceneHeight * 0.52);
-          const endY = -Math.max(crawlHeight, 900) - Math.round(sceneHeight * 0.18);
+          // La fin du texte s'immobilise au tiers bas de l'écran, encore lisible,
+          // au lieu de sortir complètement par le haut.
+          const endY = Math.round(sceneHeight * 0.62) - Math.max(crawlHeight, 400);
           const distance = startY - endY;
           const pixelsPerSecond = reduceMotion ? 34 : 39;
           const crawlDuration = Math.max(48, Math.min(78, distance / pixelsPerSecond)) * 1000;
@@ -1353,7 +1360,7 @@
               [{ top: `${startY}px` }, { top: `${endY}px` }],
               { duration: crawlDuration, easing: 'linear', fill: 'forwards' }
             );
-            poemAnimation.onfinish = finishPoemCrawl;
+            poemAnimation.onfinish = () => finishPoemCrawl(false);
           } else {
             // Repli pour les navigateurs anciens : déplacement manuel en pixels.
             const startTime = performance.now();
@@ -1361,7 +1368,7 @@
               const progress = Math.min(1, (now - startTime) / crawlDuration);
               crawl.style.top = `${startY + (endY - startY) * progress}px`;
               if (progress < 1) poemAnimationFrame = requestAnimationFrame(tick);
-              else finishPoemCrawl();
+              else finishPoemCrawl(false);
             };
             poemAnimationFrame = requestAnimationFrame(tick);
           }
@@ -1376,7 +1383,7 @@
 
       $('#skipPoem').addEventListener('click', () => {
         if (poemFinished) return;
-        finishPoemCrawl();
+        finishPoemCrawl(true);
       });
 
       function enterFinalScene() {
