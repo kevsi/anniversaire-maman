@@ -1136,13 +1136,23 @@
       }
       seedAtmosphere();
 
-      function typeLetter(timeline) {
+      function typeLetter() {
         const heading = $('#letterHeading');
         const title = `Joyeux anniversaire ${dedication.mother}`;
-        timeline.call(() => {
+        return new Promise((resolve) => {
+          let finished = false;
+          let safety = null;
+          const finish = () => {
+            if (finished) return;
+            finished = true;
+            if (safety) window.clearTimeout(safety);
+            // Garantit le titre complet, même si l'appareil a ralenti l'animation.
+            heading.textContent = title;
+            resolve();
+          };
           heading.textContent = '';
           if (reduceMotion) {
-            heading.textContent = title;
+            finish();
             return;
           }
           const cursor = document.createElement('span');
@@ -1151,16 +1161,19 @@
           heading.appendChild(cursor);
           let index = 0;
           const typeNext = () => {
+            if (finished) return;
             if (index >= title.length) {
-              cursor.remove();
+              finish();
               return;
             }
             cursor.before(document.createTextNode(title[index++]));
-            gsap.delayedCall(reduceMotion ? 0.01 : 0.075, typeNext);
+            gsap.delayedCall(0.075, typeNext);
           };
+          // Sur un téléphone lent, les delayedCall peuvent prendre du retard :
+          // on force le titre complet avant de passer à la scène suivante.
+          safety = window.setTimeout(finish, 3600);
           typeNext();
         });
-        timeline.to({}, { duration: duration(reduceMotion ? 0.3 : 2.4) });
       }
 
       function openLetter() {
@@ -1169,20 +1182,29 @@
         startMusic().catch(() => {});
 
         const wrap = $('#envelopeWrap');
-        const targetScale = Math.max(
+        // La lettre doit tenir entièrement dans l'écran : on prend le plus petit
+        // des deux facteurs. Avec Math.max, un téléphone étroit la faisait
+        // déborder horizontalement et coupait la fin du titre.
+        const targetScale = Math.min(
           window.innerWidth / (wrap.offsetWidth * 0.88),
           window.innerHeight / (wrap.offsetHeight * 0.84)
-        ) * 1.03;
-        const tl = ownTimeline(gsap.timeline({ onComplete: () => { busy = false; } }));
+        ) * 0.98;
+        const tl = ownTimeline(gsap.timeline());
 
         tl.to('#openSeal', { scale: 0.2, opacity: 0, rotation: 28, duration: duration(0.35), ease: 'back.in(2)' })
           .to('#envelopeFlap', { rotateX: 180, duration: duration(0.85), ease: 'power3.inOut' }, '-=0.08')
           .to('#letterCard', { y: '-8%', scale: targetScale, duration: duration(1.1), ease: 'power3.inOut', zIndex: 10 }, '-=0.35')
           .to('#tapHint', { autoAlpha: 0, duration: duration(0.2) }, '<')
-          .to('#letterCard .letter-content', { autoAlpha: 1, duration: duration(0.45), ease: 'power1.out' }, '-=0.2');
-        typeLetter(tl);
-        tl.to('#envelopeWrap', { scale: 1.12, autoAlpha: 0, duration: duration(0.9), ease: 'power2.in' })
-          .add(transition('#scene-letter', '#scene-heart', 0.55));
+          .to('#letterCard .letter-content', { autoAlpha: 1, duration: duration(0.45), ease: 'power1.out' }, '-=0.2')
+          .add(() => {
+            typeLetter().then(() => {
+              // Petite pause pour lire le titre complet, puis fermeture.
+              const outro = ownTimeline(gsap.timeline({ onComplete: () => { busy = false; } }));
+              outro.to({}, { duration: duration(0.7) })
+                .to('#envelopeWrap', { scale: 1.12, autoAlpha: 0, duration: duration(0.9), ease: 'power2.in' })
+                .add(transition('#scene-letter', '#scene-heart', 0.55));
+            });
+          });
       }
       $('#openSeal').addEventListener('click', openLetter);
       // Toute l'enveloppe est cliquable, pas seulement le sceau.
